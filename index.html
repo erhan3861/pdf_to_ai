@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Ai-La • PDF → Gemini (Demo • Tek HTML)</title>
+
+  <!-- Çıktıyı PDF indir için -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <!-- PDF + çıktı birlikte indir (ZIP) için -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0b0f26;
+      --txt:#eaf0ff;
+      --muted: rgba(234,240,255,.72);
+      --line: rgba(234,240,255,.14);
+      --accent:#6c5dd3;
+      --gold:#ffde59;
+      --ok:#44ff88;
+      --bad:#ff6677;
+      --shadow: 0 18px 60px rgba(0,0,0,.35);
+      --r: 16px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; color:var(--txt);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background:
+        radial-gradient(900px 500px at 20% 10%, rgba(108,93,211,.35), transparent 60%),
+        radial-gradient(700px 450px at 80% 20%, rgba(255,222,89,.16), transparent 60%),
+        radial-gradient(700px 450px at 50% 90%, rgba(120,220,255,.12), transparent 60%),
+        var(--bg);
+      min-height:100vh;
+      overflow:hidden; /* tek sayfaya sığdırma: body scroll kapalı */
+    }
+
+    .wrap{
+      max-width:1280px;
+      margin:16px auto;
+      padding:0 14px;
+      height: calc(100vh - 32px);
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+
+    .top{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding:10px 12px;
+      border:1px solid var(--line); border-radius: var(--r);
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      flex:0 0 auto;
+      min-height:54px;
+    }
+    .brand{display:flex; align-items:center; gap:10px;}
+    .logo{
+      width:34px; height:34px; border-radius: 12px;
+      background: radial-gradient(circle at 30% 20%, var(--gold), var(--accent));
+      box-shadow: 0 10px 25px rgba(108,93,211,.25);
+      position:relative;
+      flex:0 0 auto;
+    }
+    .logo:after{
+      content:"";
+      position:absolute; inset:9px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,.25);
+      opacity:.5;
+    }
+    .title{font-weight:900; letter-spacing:.2px; font-size:14px;}
+    .pill{
+      display:inline-flex; align-items:center; gap:4px;
+      padding:3px 5px; border-radius:999px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.18);
+      color:var(--muted); font-size:12px;
+      white-space:nowrap;
+    }
+    .pill-tmp{ transform: translateY(-4px); } /* Tmp bir kademe yukarı */
+
+    .grid{
+      display:grid;
+      gap:12px;
+      grid-template-columns: 1fr 1.25fr;
+      flex:1 1 auto;
+      min-height:0;
+    }
+    @media (max-width: 980px){
+      body{overflow:auto;}
+      .wrap{height:auto; min-height:100vh;}
+      .grid{grid-template-columns:1fr}
+    }
+
+    .card{
+      border:1px solid var(--line);
+      border-radius: var(--r);
+      background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.05));
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+      min-height:0;
+    }
+
+    .card h3{
+      margin:0; padding:10px 12px;
+      border-bottom:1px solid var(--line);
+      font-size:13px; letter-spacing:.2px;
+      display:flex; align-items:center; justify-content:space-between;
+      gap:10px;
+      flex:0 0 auto;
+    }
+
+    .card .body{
+      padding:12px;
+      flex:1 1 auto;
+      min-height:0;
+      overflow:hidden;
+    }
+
+    .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+
+    .btn{
+      appearance:none; border:1px solid var(--line); cursor:pointer;
+      padding:8px 10px; border-radius: 12px;
+      background: rgba(0,0,0,.18);
+      color:var(--txt); font-weight:800;
+      transition: transform .08s ease, border-color .2s ease, background .2s ease;
+      user-select:none;
+      font-size:12px;
+      line-height:1;
+    }
+    .btn:hover{border-color: rgba(255,255,255,.25);}
+    .btn:active{transform: translateY(1px);}
+    .btn.primary{
+      border-color: rgba(108,93,211,.65);
+      background: linear-gradient(180deg, rgba(108,93,211,.45), rgba(108,93,211,.18));
+    }
+    .btn.gold{
+      border-color: rgba(255,222,89,.7);
+      background: linear-gradient(180deg, rgba(255,222,89,.35), rgba(255,222,89,.12));
+      color:#1b1b1b;
+    }
+    .btn:disabled{opacity:.5; cursor:not-allowed;}
+
+    input[type="file"], input[type="password"], input[type="number"], select{
+      padding:8px 10px; border-radius:12px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.18);
+      color:var(--txt);
+      outline:none;
+      font-size:12px;
+    }
+    input[type="file"]{width:100%; border-style:dashed; border-color: rgba(234,240,255,.25);}
+
+    .status{
+      margin-top:8px; font-size:12px; color:var(--muted);
+      border-left:3px solid rgba(108,93,211,.7);
+      padding-left:10px;
+      flex:0 0 auto;
+      line-height:1.35;
+    }
+    .status.ok{border-left-color: rgba(68,255,136,.85); color: rgba(68,255,136,.95);}
+    .status.err{border-left-color: rgba(255,102,119,.9); color: rgba(255,102,119,.95);}
+
+    .pdfbox{
+      width:100%;
+      height: clamp(240px, 34vh, 360px);
+      border-radius: 14px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.20);
+      overflow:hidden;
+    }
+
+    .out{
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+      padding: 10px;
+      border-radius: 14px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.22);
+      min-height: 220px;
+      max-height: calc(100vh - 270px);
+      overflow: auto; /* KORUNDU */
+      line-height: 1.55;
+    }
+    .svgWrap{
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.22);
+      border-radius:14px;
+      padding:10px;
+      min-height:220px;
+      max-height: calc(100vh - 270px);
+      overflow:auto; /* KORUNDU */
+    }
+
+    .tabs{display:flex; gap:8px; flex-wrap:wrap;}
+    .tab{
+      padding:7px 9px; border-radius:999px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.18);
+      color:var(--muted);
+      cursor:pointer;
+      font-weight:800;
+      user-select:none;
+      font-size:12px;
+      line-height:1;
+    }
+    .tab.active{
+      color:var(--txt);
+      border-color: rgba(255,255,255,.25);
+      background: rgba(108,93,211,.18);
+    }
+
+    .mini{font-size:12px; color:var(--muted);}
+    .spinner{
+      display:inline-block; width:12px; height:12px;
+      border:2px solid rgba(234,240,255,.25);
+      border-top-color: rgba(234,240,255,.85);
+      border-radius:999px;
+      animation: spin .8s linear infinite;
+      vertical-align: -2px;
+      margin-right:6px;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    pre.raw{
+      white-space:pre-wrap;
+      font-size:12px;
+      border:1px solid rgba(255,255,255,.12);
+      padding:10px;
+      border-radius:12px;
+      background:rgba(0,0,0,.22);
+      max-height:35vh;
+      overflow:auto;
+      margin:10px 0 0;
+    }
+
+    /* Tam ekran overlay: KORUNDU */
+    .fs{
+      position:fixed; inset:0;
+      background: rgba(10,12,26,.72);
+      backdrop-filter: blur(10px);
+      z-index:9999;
+      display:none;
+      padding:16px;
+    }
+    .fs.show{display:block;}
+    .fsCard{
+      height: calc(100vh - 32px);
+      border:1px solid rgba(234,240,255,.18);
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.05));
+      box-shadow: 0 30px 90px rgba(0,0,0,.55);
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+    }
+    .fsBar{
+      padding:12px 14px;
+      border-bottom:1px solid rgba(234,240,255,.14);
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      flex-wrap:wrap;
+    }
+    .fsBody{
+      padding:14px;
+      flex:1;
+      overflow:hidden;
+    }
+    .fsBody .out, .fsBody .svgWrap{
+      max-height: calc(100vh - 140px);
+      min-height: calc(100vh - 190px);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <div class="logo"></div>
+        <div class="title">Ai-La • PDF Widget (Demo)</div>
+      </div>
+      <div class="row">
+        <span class="pill">📄 PDF → Üret</span>
+        <span class="pill">🧪 GitHub Demo</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- LEFT -->
+      <div class="card">
+        <h3>
+          <span>Ayarlar + PDF</span>
+          <span class="mini" id="docMeta">PDF yok</span>
+        </h3>
+        <div class="body">
+          <!-- NOT: GitHub demo için key opsiyonel -->
+          <div class="row">
+            <input id="apiKey" type="password" placeholder="Gemini API Key (opsiyonel)" style="flex:1; min-width:190px;">
+            <button class="btn" id="btnKeyToggle">👁️</button>
+          </div>
+
+          <div class="row" style="margin-top:8px;">
+            <label class="pill">Model:
+              <select id="model">
+                <option value="gemini-2.5-flash" selected>2.5-flash</option>
+                <option value="gemini-2.5-pro">2.5-pro</option>
+                <option value="gemini-2.0-flash">2.0-flash</option>
+              </select>
+            </label>
+
+            <label class="pill">Seviye:
+              <select id="grade">
+                <option value="ilkokul" selected>İlkokul</option>
+                <option value="ortaokul">Ortaokul</option>
+                <option value="lise">Lise</option>
+              </select>
+            </label>
+
+            <label class="pill">Max:
+              <input id="maxTok" type="number" min="256" max="8192" value="2048" style="width:64px;">
+            </label>
+
+            <label class="pill pill-tmp">Tmp:
+              <input id="temp" type="number" min="0" max="2" step="0.1" value="0.4" style="width:60px;">
+            </label>
+          </div>
+
+          <div style="margin-top:8px;">
+            <input id="file" type="file" accept="application/pdf" />
+          </div>
+
+          <div class="row" style="margin-top:8px;">
+            <button class="btn primary" id="btnLoad" disabled>PDF Hazırla</button>
+            <button class="btn" id="btnClear">Temizle</button>
+          </div>
+
+          <div class="status" id="status">
+            Demo modunda çalışır. PDF seç → <b>PDF Hazırla</b>.<br>
+            API Key girersen gerçek Gemini entegrasyonunu açabilirsin (aşağıdaki modda örnek çıktı üretir).
+          </div>
+
+          <div style="margin-top:10px; min-height:0;">
+            <div class="pdfbox">
+              <iframe id="pdfFrame" title="PDF Önizleme" style="width:100%;height:100%;border:0;"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT -->
+      <div class="card">
+        <h3>
+          <span>Çıktı</span>
+          <span class="row" style="justify-content:flex-end;">
+            <button class="btn" id="btnFullscreen">Tam Ekran</button>
+            <button class="btn gold" id="btnCopy">Kopyala</button>
+            <button class="btn" id="btnOutPdf" disabled>PDF</button>
+            <button class="btn" id="btnOutTxt" disabled>TXT</button>
+            <button class="btn" id="btnZip" disabled>ZIP</button>
+            <button class="btn" id="btnDownloadSvg" disabled>SVG</button>
+          </span>
+        </h3>
+
+        <div class="body">
+          <div class="row">
+            <button class="btn" id="bAnalyze" disabled>Analiz</button>
+            <button class="btn" id="bSum" disabled>Özet</button>
+            <button class="btn" id="bStory" disabled>Hikâye</button>
+            <button class="btn" id="bQuiz" disabled>Quiz(10)</button>
+            <button class="btn" id="bCards" disabled>Kart</button>
+            <button class="btn" id="bInfoSvg" disabled>SVG</button>
+          </div>
+
+          <div class="row" style="margin-top:8px; justify-content:space-between;">
+            <div class="tabs">
+              <div class="tab active" id="tabText">Metin</div>
+              <div class="tab" id="tabSvg">SVG</div>
+            </div>
+            <!-- <div class="mini">Çıktı scroll ✅</div> -->
+          </div>
+
+          <div id="panelText" style="margin-top:8px; min-height:0;">
+            <div class="out" id="out">Çıktı burada…</div>
+          </div>
+
+          <div id="panelSvg" style="margin-top:8px; display:none; min-height:0;">
+            <div class="svgWrap" id="svgWrap">
+              <div class="mini">SVG burada…</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FULLSCREEN OVERLAY (korundu) -->
+  <div class="fs" id="fs">
+    <div class="fsCard">
+      <div class="fsBar">
+        <div class="row">
+          <span class="pill">🖥️ Tam ekran çıktı</span>
+          <span class="pill" id="fsMode">Metin</span>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn gold" id="fsCopy">Kopyala</button>
+          <button class="btn" id="fsOutPdf">PDF</button>
+          <button class="btn" id="fsOutTxt">TXT</button>
+          <button class="btn" id="fsZip">ZIP</button>
+          <button class="btn" id="fsClose">Kapat (Esc)</button>
+        </div>
+      </div>
+      <div class="fsBody">
+        <div id="fsText" class="out"></div>
+        <div id="fsSvg" class="svgWrap" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const apiKeyEl = $("apiKey");
+  const btnKeyToggle = $("btnKeyToggle");
+  const modelEl = $("model");
+  const gradeEl = $("grade");
+  const maxTokEl = $("maxTok");
+  const tempEl = $("temp");
+  const fileEl = $("file");
+  const btnLoad = $("btnLoad");
+  const btnClear = $("btnClear");
+  const statusEl = $("status");
+  const docMetaEl = $("docMeta");
+  const pdfFrame = $("pdfFrame");
+
+  const bAnalyze = $("bAnalyze");
+  const bSum = $("bSum");
+  const bStory = $("bStory");
+  const bQuiz = $("bQuiz");
+  const bCards = $("bCards");
+  const bInfoSvg = $("bInfoSvg");
+
+  const tabText = $("tabText");
+  const tabSvg = $("tabSvg");
+  const panelText = $("panelText");
+  const panelSvg = $("panelSvg");
+
+  const outEl = $("out");
+  const svgWrap = $("svgWrap");
+
+  const btnCopy = $("btnCopy");
+  const btnDownloadSvg = $("btnDownloadSvg");
+  const btnOutPdf = $("btnOutPdf");
+  const btnOutTxt = $("btnOutTxt");
+  const btnZip = $("btnZip");
+  const btnFullscreen = $("btnFullscreen");
+
+  // Fullscreen elements
+  const fs = $("fs");
+  const fsClose = $("fsClose");
+  const fsCopy = $("fsCopy");
+  const fsOutPdf = $("fsOutPdf");
+  const fsOutTxt = $("fsOutTxt");
+  const fsZip = $("fsZip");
+  const fsText = $("fsText");
+  const fsSvg = $("fsSvg");
+  const fsMode = $("fsMode");
+
+  let pdfBase64 = null;
+  let pdfBytes = null;
+  let pdfObjectUrl = null;
+
+  let lastText = "";
+  let lastSvg = "";
+  let currentTab = "text";
+
+  function setStatus(msg, type="") {
+    statusEl.className = "status";
+    if (type === "ok") statusEl.classList.add("ok");
+    if (type === "err") statusEl.classList.add("err");
+    statusEl.innerHTML = msg;
+  }
+
+  function setReadyButtons(ready) {
+    [bAnalyze, bSum, bStory, bQuiz, bCards, bInfoSvg].forEach(b => b.disabled = !ready);
+  }
+
+  function setDownloadButtonsEnabled() {
+    const hasText = (lastText || "").trim().length > 0;
+    const hasPdf = !!pdfBytes;
+    const hasSvg = (lastSvg || "").trim().startsWith("<svg");
+
+    btnOutPdf.disabled = !hasText;
+    btnOutTxt.disabled = !hasText;
+    btnZip.disabled = !(hasPdf && (hasText || hasSvg));
+    btnDownloadSvg.disabled = !hasSvg;
+  }
+
+  function canEnableLoad() {
+    // GitHub demo: key zorunlu değil, PDF seçilince enable
+    const hasFile = fileEl.files && fileEl.files[0];
+    btnLoad.disabled = !hasFile;
+  }
+
+  apiKeyEl.addEventListener("input", () => {/* key opsiyonel */});
+
+  fileEl.addEventListener("change", () => {
+    canEnableLoad();
+    const f = fileEl.files && fileEl.files[0];
+    if (!f) return;
+
+    if (f.type !== "application/pdf") {
+      setStatus("Sadece PDF.", "err");
+      return;
+    }
+    if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
+    pdfObjectUrl = URL.createObjectURL(f);
+    pdfFrame.src = pdfObjectUrl;
+    docMetaEl.textContent = `${f.name} • ${(f.size/1024/1024).toFixed(2)}MB`;
+    setStatus("PDF seçildi → <b>PDF Hazırla</b>", "");
+  });
+
+  btnKeyToggle.addEventListener("click", () => {
+    apiKeyEl.type = (apiKeyEl.type === "password") ? "text" : "password";
+  });
+
+  function switchTab(which) {
+    currentTab = which;
+    const isText = which === "text";
+    tabText.classList.toggle("active", isText);
+    tabSvg.classList.toggle("active", !isText);
+    panelText.style.display = isText ? "block" : "none";
+    panelSvg.style.display = isText ? "none" : "block";
+    syncFullscreenContent();
+  }
+  tabText.addEventListener("click", () => switchTab("text"));
+  tabSvg.addEventListener("click", () => switchTab("svg"));
+
+  async function bytesFromFile(file) {
+    const ab = await file.arrayBuffer();
+    return new Uint8Array(ab);
+  }
+
+  function showLoading(el, label) {
+    el.innerHTML = `<span class="spinner"></span>${label}...`;
+  }
+
+  function setTextOutput(text) {
+    lastText = text || "";
+    outEl.textContent = lastText || "(Boş çıktı)";
+    syncFullscreenContent();
+    setDownloadButtonsEnabled();
+  }
+
+  // ===== SVG: extract + repair + validate =====
+  function extractSvgBlock(s) {
+    s = String(s || "").trim();
+    s = s.replace(/```svg/gi, "").replace(/```/g, "").trim();
+    const start = s.indexOf("<svg");
+    const end = s.lastIndexOf("</svg>");
+    if (start === -1 || end === -1) return "";
+    return s.slice(start, end + 6).trim();
+  }
+
+  function repairSvg(svg) {
+    let s = String(svg || "").trim();
+    s = s.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
+    s = s.replace(/\son\w+\s*=\s*(".*?"|'.*?'|[^\s>]+)/gi, "");
+    if (s.startsWith("<svg") && !/xmlns\s*=/.test(s)) {
+      s = s.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    s = s.replace(/(\s[\w:.-]+)=([^\s"'>]+)/g, '$1="$2"');
+    s = s.replace(/&(?![a-zA-Z]+;|#\d+;|#x[0-9a-fA-F]+;)/g, "&amp;");
+    return s.trim();
+  }
+
+  function validateSvg(svg) {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(svg, "image/svg+xml");
+      if (doc.querySelector("parsererror")) return null;
+      return new XMLSerializer().serializeToString(doc.documentElement);
+    } catch {
+      return null;
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g,"&amp;")
+      .replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;");
+  }
+
+  function setSvgOutput(svgText) {
+    const raw = extractSvgBlock(svgText);
+    const repaired = repairSvg(raw);
+    const valid = validateSvg(repaired);
+
+    if (!valid) {
+      lastSvg = "";
+      svgWrap.innerHTML = `
+        <div class="mini">❌ SVG hatalı geldi. Ham çıktı:</div>
+        <pre class="raw">${escapeHtml(svgText || "")}</pre>
+      `;
+      syncFullscreenContent();
+      setDownloadButtonsEnabled();
+      return;
+    }
+
+    lastSvg = valid;
+    svgWrap.innerHTML = valid;
+    syncFullscreenContent();
+    setDownloadButtonsEnabled();
+  }
+
+  // ============ DEMO ÜRETİCİLER (Gemini’ye bağlanmaz) ============
+  function demoHeader(taskLabel) {
+    const hasKey = (apiKeyEl.value || "").trim().length > 0;
+    const keyMsg = hasKey
+      ? "API Key girildi (demo modda yine de gerçek istek atılmıyor)."
+      : "API Key yok → Varsayılan demo çıktı üretiliyor. API Key yazarsanız gerçek bağlayabilirsiniz.";
+    return `Ai-La Demo • ${taskLabel}
+------------------------------
+${keyMsg}
+Model: ${modelEl.value} | Seviye: ${gradeEl.value} | Max: ${maxTokEl.value} | Tmp: ${tempEl.value}
+
+`;
+  }
+
+  function demoAnalyze() {
+    return demoHeader("Analiz") +
+`1) Konu / Amaç
+- Bu PDF, bir konuyu tanıtıyor ve temel kavramları örneklerle açıklıyor.
+
+2) En önemli 8 madde
+- Ana fikir 1: ...
+- Ana fikir 2: ...
+- Ana fikir 3: ...
+- Örnek/kanıt: ...
+- Tanım: ...
+- Süreç: ...
+- Uyarı/Dikkat: ...
+- Sonuç: ...
+
+3) 10 anahtar kavram
+kavram1, kavram2, kavram3, kavram4, kavram5, kavram6, kavram7, kavram8, kavram9, kavram10
+
+4) Hedef kitle (seviye)
+- ${gradeEl.value} düzeyi için sadeleştirilmiş anlatım uygun.
+
+5) Öğretmen için 3 kullanım fikri
+- Derse girişte 2 dakikalık mini özet
+- 10 soruluk hızlı kontrol testi
+- 4 kutulu infografik ile sınıf panosu`;
+  }
+
+  function demoSummary() {
+    return demoHeader("Özet") +
+`Genel özet (1 paragraf)
+- Bu PDF, konuyu adım adım ele alır; tanımlar, örnekler ve kısa çıkarımlarla ana mesajı netleştirir.
+
+Madde madde (8)
+- Konu tanımı
+- Neden önemli?
+- Temel parçalar
+- İşleyiş / süreç
+- Örnek durum
+- Dikkat edilmesi gerekenler
+- Küçük ipuçları
+- Sonuç
+
+5 anahtar kavram
+- kavram1
+- kavram2
+- kavram3
+- kavram4
+- kavram5`;
+  }
+
+  function demoStory() {
+    const grade = (gradeEl.value || "ilkokul").toLowerCase();
+    const tone = grade === "ilkokul" ? "basit ve neşeli" : grade === "ortaokul" ? "akıcı ve merak uyandıran" : "daha olgun ve açıklayıcı";
+    return demoHeader("Hikâye") +
+`(${tone} demo hikâye)
+Bir gün küçük bir ekip, PDF’te anlatılan “kavram1” ile tanıştı. Önce “kavram2”yi öğrendiler; sonra bunun “kavram3” ile nasıl bağlantılı olduğunu fark ettiler...
+(Devamında PDF’teki ana fikirleri temsil eden kısa bir macera anlatılır.)
+
+Hikâyeden Çıkarım (3)
+- Ana fikir: ...
+- Doğru kullanım: ...
+- Dikkat edilmesi gereken: ...`;
+  }
+
+  function demoQuiz10() {
+    return demoHeader("Quiz (10)") +
+`1) Soru: Bu PDF’te anlatılan ana konu nedir?
+   Cevap: (Demo) Ana konu: ...
+
+2) Soru: “kavram1” neyi ifade eder?
+   Cevap: (Demo) ...
+
+3) Soru: “kavram2” ile “kavram3” arasında nasıl bir ilişki var?
+   Cevap: (Demo) ...
+
+4) Soru: Metinde geçen bir örneği yaz.
+   Cevap: (Demo) ...
+
+5) Soru: En önemli uyarı nedir?
+   Cevap: (Demo) ...
+
+6) Soru: Bu bilgi günlük hayatta nerede işine yarar?
+   Cevap: (Demo) ...
+
+7) Soru: Doğru/yanlış: PDF’e göre ... doğrudur.
+   Cevap: (Demo) Doğru
+
+8) Soru: 3 anahtar kavram yaz.
+   Cevap: (Demo) kavram1, kavram2, kavram3
+
+9) Soru: Bir adım/süreç sıralaması yaz.
+   Cevap: (Demo) 1) ... 2) ... 3) ...
+
+10) Soru: Kısaca sonuç cümlesi yaz.
+    Cevap: (Demo) ...`;
+  }
+
+  function demoCards() {
+    return demoHeader("Bilgi Kartları") +
+`Kart 1
+- Ön: kavram1 nedir?
+- Arka: (Demo) Kısa tanım...
+
+Kart 2
+- Ön: kavram2 neden önemlidir?
+- Arka: (Demo) Kısa açıklama...
+
+Kart 3
+- Ön: kavram3 örneği
+- Arka: (Demo) Örnek...
+
+Kart 4
+- Ön: dikkat/uyarı
+- Arka: (Demo) ...
+
+Kart 5
+- Ön: süreç adımı
+- Arka: (Demo) ...
+
+Kart 6
+- Ön: mini ipucu
+- Arka: (Demo) ...
+
+Kart 7
+- Ön: soru
+- Arka: (Demo) cevap...
+
+Kart 8
+- Ön: sonuç
+- Arka: (Demo) ...`;
+  }
+
+  function demoInfographicSvg() {
+    // DİKKAT: attribute'lar çift tırnaklı, &/< /> metinlerde yok.
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600">
+  <rect x="0" y="0" width="1000" height="600" rx="26" fill="#0b0f26"/>
+  <rect x="24" y="24" width="952" height="552" rx="22" fill="rgba(255,255,255,0.06)" stroke="rgba(234,240,255,0.18)"/>
+
+  <text x="60" y="86" font-size="30" font-family="Arial" fill="#eaf0ff" font-weight="700">PDF Infografik (Demo)</text>
+  <text x="60" y="114" font-size="14" font-family="Arial" fill="rgba(234,240,255,0.72)">API Key yoksa örnek çıktı gösterilir. Key girilirse gerçek bağlanabilir.</text>
+
+  <rect x="60" y="150" width="400" height="150" rx="18" fill="rgba(108,93,211,0.20)" stroke="rgba(108,93,211,0.55)"/>
+  <text x="86" y="190" font-size="18" font-family="Arial" fill="#eaf0ff" font-weight="700">1) Ana Fikir</text>
+  <text x="86" y="220" font-size="14" font-family="Arial" fill="rgba(234,240,255,0.82)">Konu tanımı ve amaç</text>
+  <circle cx="410" cy="190" r="18" fill="#ffde59"/>
+  <rect x="400" y="212" width="20" height="44" rx="6" fill="#ffde59"/>
+
+  <rect x="540" y="150" width="400" height="150" rx="18" fill="rgba(255,222,89,0.14)" stroke="rgba(255,222,89,0.55)"/>
+  <text x="566" y="190" font-size="18" font-family="Arial" fill="#eaf0ff" font-weight="700">2) Önemli Noktalar</text>
+  <text x="566" y="220" font-size="14" font-family="Arial" fill="rgba(234,240,255,0.82)">Kısa maddeler</text>
+  <path d="M900 176 L920 196 L900 216 L880 196 Z" fill="#6c5dd3"/>
+
+  <rect x="60" y="330" width="400" height="190" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(234,240,255,0.18)"/>
+  <text x="86" y="372" font-size="18" font-family="Arial" fill="#eaf0ff" font-weight="700">3) Quiz</text>
+  <text x="86" y="402" font-size="14" font-family="Arial" fill="rgba(234,240,255,0.82)">10 soru ile kontrol</text>
+  <rect x="86" y="422" width="120" height="28" rx="10" fill="rgba(68,255,136,0.20)" stroke="rgba(68,255,136,0.65)"/>
+  <text x="102" y="442" font-size="14" font-family="Arial" fill="#eaf0ff">Soru 1</text>
+
+  <rect x="540" y="330" width="400" height="190" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(234,240,255,0.18)"/>
+  <text x="566" y="372" font-size="18" font-family="Arial" fill="#eaf0ff" font-weight="700">4) Kartlar</text>
+  <text x="566" y="402" font-size="14" font-family="Arial" fill="rgba(234,240,255,0.82)">Ön - Arka bilgi</text>
+  <rect x="566" y="424" width="170" height="80" rx="14" fill="rgba(108,93,211,0.16)" stroke="rgba(108,93,211,0.55)"/>
+  <rect x="752" y="424" width="170" height="80" rx="14" fill="rgba(108,93,211,0.10)" stroke="rgba(108,93,211,0.35)"/>
+  <text x="586" y="470" font-size="14" font-family="Arial" fill="#eaf0ff">Kart</text>
+  <text x="772" y="470" font-size="14" font-family="Arial" fill="#eaf0ff">Kart</text>
+
+  <path d="M470 225 C505 225, 505 225, 530 225" stroke="rgba(234,240,255,0.50)" stroke-width="3" fill="none"/>
+  <path d="M470 430 C505 430, 505 430, 530 430" stroke="rgba(234,240,255,0.50)" stroke-width="3" fill="none"/>
+
+  <text x="60" y="560" font-size="12" font-family="Arial" fill="rgba(234,240,255,0.55)">Demo: Bu SVG sabit örnek. Gerçekte Gemini PDF içeriğine göre doldurulur.</text>
+</svg>`;
+  }
+
+  async function preparePdf() {
+    const f = fileEl.files && fileEl.files[0];
+    if (!f) { setStatus("PDF seç.", "err"); return; }
+    if (f.type !== "application/pdf") { setStatus("Sadece PDF.", "err"); return; }
+
+    setStatus("Hazırlanıyor...", "");
+    setReadyButtons(false);
+    pdfBase64 = null;
+    pdfBytes = null;
+
+    try{
+      // Demo: sadece ZIP için bytes alıyoruz. Gemini'ye gönderim yok.
+      pdfBytes = await bytesFromFile(f);
+
+      setStatus("✅ PDF hazır. (Demo mod: Gemini'ye istek atılmıyor.)", "ok");
+      setReadyButtons(true);
+
+      lastText = "";
+      lastSvg = "";
+      outEl.textContent = "Hazır. Analiz/Özet/Hikâye/Quiz/Kart/SVG butonlarını dene.";
+      svgWrap.innerHTML = `<div class="mini">SVG burada…</div>`;
+      setDownloadButtonsEnabled();
+      syncFullscreenContent();
+    }catch(e){
+      setStatus("Hata: " + (e.message || "PDF okunamadı."), "err");
+    }
+  }
+
+  async function runDemo(task, label, outMode) {
+    if (!pdfBytes) { setStatus("Önce PDF Hazırla.", "err"); return; }
+
+    setStatus("Demo çıktı üretiliyor...", "");
+    if (outMode === "svg") {
+      switchTab("svg");
+      showLoading(svgWrap, label);
+    } else {
+      switchTab("text");
+      showLoading(outEl, label);
+    }
+
+    // küçük bir gecikme: “bağlanmış gibi”
+    await new Promise(r => setTimeout(r, 450));
+
+    // not: key girilse bile demo kalıyor (GitHub için güvenli)
+    const hasKey = (apiKeyEl.value || "").trim().length > 0;
+    const note = hasKey
+      ? "Not: API Key girildi ama bu GitHub demo sürümünde istekler kapalı."
+      : "Not: API Key yok; varsayılan demo çıktılar gösteriliyor. Key yazarsanız kendi sürümünüzde Gemini'ye bağlayabilirsiniz.";
+
+    try{
+      if (outMode === "svg") {
+        const svg = demoInfographicSvg();
+        lastSvg = svg;
+        svgWrap.innerHTML = svg;
+        lastText = demoHeader(label) + note;
+      } else {
+        let text = "";
+        if (task === "analyze") text = demoAnalyze();
+        else if (task === "summarize") text = demoSummary();
+        else if (task === "story") text = demoStory();
+        else if (task === "quiz") text = demoQuiz10();
+        else if (task === "cards") text = demoCards();
+        else text = demoHeader(label) + "(Demo) ...";
+
+        text += `\n\n${note}\n`;
+        setTextOutput(text);
+      }
+
+      setStatus("✅ Demo tamam", "ok");
+      syncFullscreenContent();
+      setDownloadButtonsEnabled();
+    }catch(e){
+      setStatus("Hata: " + (e.message || "Bilinmeyen hata"), "err");
+    }
+  }
+
+  function clearAll() {
+    pdfBase64 = null;
+    pdfBytes = null;
+    lastText = "";
+    lastSvg = "";
+    setReadyButtons(false);
+
+    fileEl.value = "";
+    docMetaEl.textContent = "PDF yok";
+    pdfFrame.src = "about:blank";
+    if (pdfObjectUrl) { URL.revokeObjectURL(pdfObjectUrl); pdfObjectUrl = null; }
+
+    setStatus("Demo mod: PDF seç → PDF Hazırla. (API Key opsiyonel)", "");
+    outEl.textContent = "Çıktı burada…";
+    svgWrap.innerHTML = `<div class="mini">SVG burada…</div>`;
+    setDownloadButtonsEnabled();
+    canEnableLoad();
+    syncFullscreenContent();
+  }
+
+  // ====== İNDİRME (aynen korunur) ======
+  function downloadTextFile(filename, text) {
+    const blob = new Blob([text || ""], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
+
+  async function buildOutputPdfBytes() {
+    if (!window.jspdf?.jsPDF) throw new Error("jsPDF yok (CDN).");
+    const { jsPDF } = window.jspdf;
+
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const margin = 42;
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const maxW = pageW - margin * 2;
+
+    doc.setFontSize(16);
+    doc.text("Ai-La Çıktı (Demo)", margin, 56);
+
+    doc.setFontSize(10);
+    const meta = `Tarih: ${new Date().toLocaleString("tr-TR")} | Sekme: ${currentTab.toUpperCase()} | Seviye: ${gradeEl.value} | Model: ${modelEl.value}`;
+    doc.text(meta, margin, 76);
+
+    doc.setFontSize(11);
+    let text = lastText || "";
+    if (!text.trim() && (lastSvg || "").trim().startsWith("<svg")) {
+      text = "SVG infografik üretildi. Metin yok.\nSVG'yi ayrıca indiriniz.";
+    }
+    if (!text.trim()) text = "(Boş çıktı)";
+
+    const lines = doc.splitTextToSize(text, maxW);
+
+    let y = 110;
+    const lineH = 14;
+
+    for (const line of lines) {
+      if (y > pageH - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(String(line), margin, y);
+      y += lineH;
+    }
+
+    const ab = doc.output("arraybuffer");
+    return new Uint8Array(ab);
+  }
+
+  async function downloadOutputPdf() {
+    const bytes = await buildOutputPdfBytes();
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "aila_cikti_demo.pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
+
+  async function downloadZipTogether() {
+    if (!window.JSZip) throw new Error("JSZip yok (CDN).");
+    if (!pdfBytes) throw new Error("Orijinal PDF yok.");
+
+    const zip = new JSZip();
+    zip.file("orijinal.pdf", pdfBytes);
+
+    if ((lastText || "").trim()) zip.file("cikti.txt", lastText);
+
+    const outPdf = await buildOutputPdfBytes();
+    zip.file("cikti.pdf", outPdf);
+
+    if ((lastSvg || "").trim().startsWith("<svg")) zip.file("infografik.svg", lastSvg);
+
+    const blob = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pdf_ve_cikti_demo.zip";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
+
+  // ====== FULLSCREEN (korundu) ======
+  function openFullscreen() {
+    fs.classList.add("show");
+    syncFullscreenContent();
+  }
+  function closeFullscreen() {
+    fs.classList.remove("show");
+  }
+  function syncFullscreenContent() {
+    const isText = currentTab === "text";
+    fsMode.textContent = isText ? "Metin" : "SVG";
+
+    fsText.style.display = isText ? "block" : "none";
+    fsSvg.style.display = isText ? "none" : "block";
+
+    fsText.textContent = lastText || "(Metin yok.)";
+    fsSvg.innerHTML = (lastSvg || "").trim().startsWith("<svg")
+      ? lastSvg
+      : `<div class="mini">SVG yok.</div>`;
+  }
+
+  // ====== Events ======
+  btnLoad.addEventListener("click", preparePdf);
+  btnClear.addEventListener("click", clearAll);
+
+  bAnalyze.addEventListener("click", () => runDemo("analyze", "Analiz", "text"));
+  bSum.addEventListener("click", () => runDemo("summarize", "Özet", "text"));
+  bStory.addEventListener("click", () => runDemo("story", "Hikâye", "text"));
+  bQuiz.addEventListener("click", () => runDemo("quiz", "Quiz (10)", "text"));
+  bCards.addEventListener("click", () => runDemo("cards", "Kart", "text"));
+  bInfoSvg.addEventListener("click", () => runDemo("svg", "SVG", "svg"));
+
+  btnCopy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(lastText || ""); setStatus("📋 Kopyalandı", "ok"); }
+    catch { setStatus("Kopyalama izin yok", "err"); }
+  });
+  fsCopy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(lastText || ""); setStatus("📋 Kopyalandı", "ok"); }
+    catch { setStatus("Kopyalama izin yok", "err"); }
+  });
+
+  btnOutTxt.addEventListener("click", () => downloadTextFile("aila_cikti_demo.txt", lastText));
+  fsOutTxt.addEventListener("click", () => downloadTextFile("aila_cikti_demo.txt", lastText));
+
+  btnOutPdf.addEventListener("click", async () => {
+    try { await downloadOutputPdf(); }
+    catch(e){ setStatus("PDF hata: " + (e.message||e), "err"); }
+  });
+  fsOutPdf.addEventListener("click", async () => {
+    try { await downloadOutputPdf(); }
+    catch(e){ setStatus("PDF hata: " + (e.message||e), "err"); }
+  });
+
+  btnZip.addEventListener("click", async () => {
+    try { await downloadZipTogether(); }
+    catch(e){ setStatus("ZIP hata: " + (e.message||e), "err"); }
+  });
+  fsZip.addEventListener("click", async () => {
+    try { await downloadZipTogether(); }
+    catch(e){ setStatus("ZIP hata: " + (e.message||e), "err"); }
+  });
+
+  btnDownloadSvg.addEventListener("click", () => {
+    if (!(lastSvg || "").trim().startsWith("<svg")) return;
+    const blob = new Blob([lastSvg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "infografik_demo.svg";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  });
+
+  btnFullscreen.addEventListener("click", openFullscreen);
+  fsClose.addEventListener("click", closeFullscreen);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && fs.classList.contains("show")) closeFullscreen();
+  });
+
+  // Init
+  clearAll();
+
+  // enable load on start
+  canEnableLoad();
+})();
+</script>
+</body>
+</html>
