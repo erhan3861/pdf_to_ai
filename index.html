@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Ai-La • PDF → Gemini (Demo • Tek HTML)</title>
+  <title>PDF to AI</title>
 
   <!-- Çıktıyı PDF indir için -->
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -286,7 +286,7 @@
     <div class="top">
       <div class="brand">
         <div class="logo"></div>
-        <div class="title">Ai-La • PDF Widget (Demo)</div>
+        <div class="title">PDF to AI Widget</div>
       </div>
       <div class="row">
         <span class="pill">📄 PDF → Üret</span>
@@ -630,7 +630,7 @@
     const keyMsg = hasKey
       ? "API Key girildi (demo modda yine de gerçek istek atılmıyor)."
       : "API Key yok → Varsayılan demo çıktı üretiliyor. API Key yazarsanız gerçek bağlayabilirsiniz.";
-    return `Ai-La Demo • ${taskLabel}
+    return `PdftoAIDemo • ${taskLabel}
 ------------------------------
 ${keyMsg}
 Model: ${modelEl.value} | Seviye: ${gradeEl.value} | Max: ${maxTokEl.value} | Tmp: ${tempEl.value}
@@ -931,7 +931,7 @@ Kart 8
     const maxW = pageW - margin * 2;
 
     doc.setFontSize(16);
-    doc.text("Ai-La Çıktı (Demo)", margin, 56);
+    doc.text("Demo Çıktı", margin, 56);
 
     doc.setFontSize(10);
     const meta = `Tarih: ${new Date().toLocaleString("tr-TR")} | Sekme: ${currentTab.toUpperCase()} | Seviye: ${gradeEl.value} | Model: ${modelEl.value}`;
@@ -968,7 +968,7 @@ Kart 8
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "aila_cikti_demo.pdf";
+    a.download = "demo.pdf";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1041,8 +1041,8 @@ Kart 8
     catch { setStatus("Kopyalama izin yok", "err"); }
   });
 
-  btnOutTxt.addEventListener("click", () => downloadTextFile("aila_cikti_demo.txt", lastText));
-  fsOutTxt.addEventListener("click", () => downloadTextFile("aila_cikti_demo.txt", lastText));
+  btnOutTxt.addEventListener("click", () => downloadTextFile("demo.txt", lastText));
+  fsOutTxt.addEventListener("click", () => downloadTextFile("demo.txt", lastText));
 
   btnOutPdf.addEventListener("click", async () => {
     try { await downloadOutputPdf(); }
